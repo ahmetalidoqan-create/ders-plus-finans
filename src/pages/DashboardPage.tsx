@@ -14,6 +14,7 @@ import {
 import { useAppData } from "@/context/AppDataContext";
 import { addMonths, daysBetween, formatDate, formatMoney, formatMonthLong, formatPercent, monthKey, todayISO } from "@/lib/format";
 import {
+  excludeTrialStudents,
   getClassroomStudentCounts,
   getDashboardStats,
   getMonthlySeries,
@@ -57,12 +58,13 @@ export function DashboardPage() {
   const [modal, setModal] = useState<ModalKind>(null);
   const [month, setMonth] = useState(monthKey(todayISO()));
 
-  const stats = useMemo(() => getDashboardStats(data, month), [data, month]);
+  const courseData = useMemo(() => excludeTrialStudents(data), [data]);
+  const stats = useMemo(() => getDashboardStats(courseData, month), [courseData, month]);
   const previousMonth = monthKey(addMonths(`${month}-01`, -1));
-  const previousStats = useMemo(() => getDashboardStats(data, previousMonth), [data, previousMonth]);
-  const upcoming = useMemo(() => getUpcomingPayments(data, range), [data, range]);
-  const overdue = useMemo(() => getOverdueByStudent(data), [data]);
-  const series = useMemo(() => getMonthlySeries(data, 6, month), [data, month]);
+  const previousStats = useMemo(() => getDashboardStats(courseData, previousMonth), [courseData, previousMonth]);
+  const upcoming = useMemo(() => getUpcomingPayments(courseData, range), [courseData, range]);
+  const overdue = useMemo(() => getOverdueByStudent(courseData), [courseData]);
+  const series = useMemo(() => getMonthlySeries(courseData, 6, month), [courseData, month]);
   const classrooms = useMemo(() => getClassroomStudentCounts(data), [data]);
   const monthLabel = formatMonthLong(month);
   const today = todayISO();
@@ -71,16 +73,16 @@ export function DashboardPage() {
   const remainingStudents = useMemo(
     () =>
       new Set(
-        data.payments
+        courseData.payments
           .filter(
             (p) =>
               monthKey(p.dueDate) === month &&
               p.status !== "paid" &&
-              !isPaymentPaused(p, data.students),
+              !isPaymentPaused(p, courseData.students),
           )
           .map((p) => p.studentId),
       ).size,
-    [data.payments, data.students, month],
+    [courseData.payments, courseData.students, month],
   );
 
   const collectionRate = stats.expectedThisMonth > 0 ? (stats.realizedThisMonth / stats.expectedThisMonth) * 100 : 0;

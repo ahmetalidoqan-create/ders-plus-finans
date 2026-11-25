@@ -660,6 +660,21 @@ export function studentMatchesClassroomGroup(classroom: string, filter: string) 
   return classroomRevenueGroup(classroom) === filter;
 }
 
+export function isTrialClassroom(classroom: string) {
+  return classroomRevenueGroup(classroom) === DENEME_CLUB_LABEL;
+}
+
+export function excludeTrialStudents(data: AppData): AppData {
+  const trialIds = new Set(
+    data.students.filter((student) => isTrialClassroom(student.classroom)).map((student) => student.id),
+  );
+  return {
+    ...data,
+    students: data.students.filter((student) => !trialIds.has(student.id)),
+    payments: data.payments.filter((payment) => !trialIds.has(payment.studentId)),
+  };
+}
+
 export type ClassroomStudentCount = {
   classroom: string;
   studentCount: number;
