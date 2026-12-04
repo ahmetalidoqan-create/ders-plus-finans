@@ -58,7 +58,7 @@ function normalizeTrMobile(raw: string): string | null {
 }
 
 function adminSmsPhonesFromEnv(): string[] {
-  const raw = process.env.NETGSM_ADMIN_PHONES ?? "";
+  const raw = process.env.NETGSM_ADMIN_PHONES || "05444060508";
   return [
     ...new Set(
       raw
@@ -205,13 +205,17 @@ export async function handleSmsPost(input: {
     return { status: 400, json: { error: "Geçerli telefon yok." } };
   }
 
+  let parentResult: NetgsmSendResult | null = null;
   if (phones.length > 0) {
-    const result = await sendNetgsmSms(phones, message, creds);
-    if (!result.ok) return { status: 502, json: { error: result.error, sent: 0 } };
+    parentResult = await sendNetgsmSms(phones, message, creds);
   }
 
   if (adminPhones.length > 0 && adminMessage) {
     await sendNetgsmSms(adminPhones, adminMessage, creds);
+  }
+
+  if (parentResult && !parentResult.ok) {
+    return { status: 502, json: { error: parentResult.error, sent: 0 } };
   }
 
   return { status: 200, json: { ok: true, sent: phones.length } };
