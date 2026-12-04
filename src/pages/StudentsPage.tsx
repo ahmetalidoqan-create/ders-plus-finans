@@ -2,6 +2,8 @@ import { useMemo, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { ChevronRight, FileText, Filter, Plus, Search } from "lucide-react";
 import { useAppData } from "@/context/AppDataContext";
+import { useAuth } from "@/context/AuthContext";
+import { isCollector } from "@/lib/access";
 import { formatMoney } from "@/lib/format";
 import {
   classroomRevenueGroup,
@@ -18,6 +20,8 @@ import { Avatar } from "@/components/Avatar";
 import type { Student, StudentDraft } from "@/types";
 
 export function StudentsPage() {
+  const { user } = useAuth();
+  const collector = isCollector(user);
   const { data, addStudent, updateStudent, deleteStudent } = useAppData();
   const [searchParams, setSearchParams] = useSearchParams();
   const [query, setQuery] = useState("");
@@ -80,9 +84,11 @@ export function StudentsPage() {
             onChange={(e) => setQuery(e.target.value)}
           />
         </div>
-        <button type="button" className="btn-primary shrink-0" onClick={() => setAddOpen(true)}>
-          <Plus size={16} /> Öğrenci ekle
-        </button>
+        {collector ? null : (
+          <button type="button" className="btn-primary shrink-0" onClick={() => setAddOpen(true)}>
+            <Plus size={16} /> Öğrenci ekle
+          </button>
+        )}
       </div>
 
       <div className="flex flex-wrap items-center gap-2">
@@ -189,41 +195,45 @@ export function StudentsPage() {
                   </td>
                   <td className="px-4 py-3">
                     <div className="flex items-center justify-end gap-3">
-                      <button
-                        type="button"
-                        className="inline-flex items-center gap-1 text-sm font-medium text-brand-600 hover:text-brand-700"
-                        onClick={() => setStatementStudent(s)}
-                      >
-                        <FileText size={14} /> Ekstre
-                      </button>
-                      <button
-                        type="button"
-                        className="text-sm font-medium text-slate-600 hover:text-slate-900"
-                        onClick={() => setEditStudent(s)}
-                      >
-                        Düzenle
-                      </button>
-                      <button
-                        type="button"
-                        className="text-sm font-medium text-brand-600"
-                        onClick={() =>
-                          updateStudent({ ...s, status: isStudentFrozen(s) ? "active" : "frozen" })
-                        }
-                      >
-                        {isStudentFrozen(s) ? "Çöz" : "Dondur"}
-                      </button>
-                      <button
-                        type="button"
-                        className="text-sm font-medium text-red-600 hover:text-red-700"
-                        onClick={() => {
-                          const confirmed = window.confirm(
-                            `${s.fullName} silinecek. Tüm taksit ve ödeme kayıtları da silinecek. Emin misiniz?`,
-                          );
-                          if (confirmed) deleteStudent(s.id);
-                        }}
-                      >
-                        Sil
-                      </button>
+                      {collector ? null : (
+                        <>
+                          <button
+                            type="button"
+                            className="inline-flex items-center gap-1 text-sm font-medium text-brand-600 hover:text-brand-700"
+                            onClick={() => setStatementStudent(s)}
+                          >
+                            <FileText size={14} /> Ekstre
+                          </button>
+                          <button
+                            type="button"
+                            className="text-sm font-medium text-slate-600 hover:text-slate-900"
+                            onClick={() => setEditStudent(s)}
+                          >
+                            Düzenle
+                          </button>
+                          <button
+                            type="button"
+                            className="text-sm font-medium text-brand-600"
+                            onClick={() =>
+                              updateStudent({ ...s, status: isStudentFrozen(s) ? "active" : "frozen" })
+                            }
+                          >
+                            {isStudentFrozen(s) ? "Çöz" : "Dondur"}
+                          </button>
+                          <button
+                            type="button"
+                            className="text-sm font-medium text-red-600 hover:text-red-700"
+                            onClick={() => {
+                              const confirmed = window.confirm(
+                                `${s.fullName} silinecek. Tüm taksit ve ödeme kayıtları da silinecek. Emin misiniz?`,
+                              );
+                              if (confirmed) deleteStudent(s.id);
+                            }}
+                          >
+                            Sil
+                          </button>
+                        </>
+                      )}
                       <Link to={`/ogrenciler/${s.id}`} className="text-slate-400 hover:text-brand-600">
                         <ChevronRight size={16} />
                       </Link>

@@ -2,6 +2,7 @@ import { useState, type FormEvent } from "react";
 import { Navigate } from "react-router-dom";
 import { ArrowRight, Lock } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
+import { homePath } from "@/lib/access";
 import { useAppData } from "@/context/AppDataContext";
 import { getLogoIcon } from "@/lib/logoIcons";
 
@@ -13,7 +14,7 @@ export function LoginPage() {
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
 
-  if (user) return <Navigate to="/" replace />;
+  if (user) return <Navigate to={homePath(user)} replace />;
 
   function onSubmit(e: FormEvent) {
     e.preventDefault();
@@ -33,7 +34,7 @@ export function LoginPage() {
             {data.settings.academyName} Finans
           </h1>
           <p className="mt-1 text-sm text-slate-500">
-            Hatice ve Ahmet aynı kurum verisini görür. Yetkili kullanıcı adı ve şifre ile giriş yapın.
+            Yetkili kullanıcı adı ve şifre ile giriş yapın.
           </p>
         </div>
         <form onSubmit={onSubmit} className="card space-y-4 p-6">

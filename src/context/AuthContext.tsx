@@ -22,19 +22,20 @@ type AuthContextValue = {
 
 const AuthContext = createContext<AuthContextValue | null>(null);
 
-function toSessionUser(username: string, name: string): AdminUser {
-  return { email: username, name };
+function toSessionUser(username: string, name: string, role: AdminUser["role"]): AdminUser {
+  return { email: username, name, role };
 }
 
-function isAllowedSession(user: AdminUser | null): user is AdminUser {
-  if (!user?.email) return false;
-  return APP_USERS.some((account) => account.username === user.email.toLocaleLowerCase("tr"));
+function hydrateSession(user: AdminUser | null): AdminUser | null {
+  if (!user?.email) return null;
+  const account = APP_USERS.find((item) => item.username === user.email.toLocaleLowerCase("tr"));
+  if (!account) return null;
+  return toSessionUser(account.username, account.name, account.role);
 }
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<AdminUser | null>(() => {
-    const stored = loadJson<AdminUser | null>(AUTH_KEY, null);
-    return isAllowedSession(stored) ? stored : null;
+    return hydrateSession(loadJson<AdminUser | null>(AUTH_KEY, null));
   });
 
   const login = useCallback((username: string, password: string) => {
@@ -42,7 +43,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       (item) => item.username === username.trim().toLocaleLowerCase("tr") && item.password === password,
     );
     if (!account) return false;
-    const next = toSessionUser(account.username, account.name);
+    const next = toSessionUser(account.username, account.name, account.role);
     setUser(next);
     saveJson(AUTH_KEY, next);
     return true;

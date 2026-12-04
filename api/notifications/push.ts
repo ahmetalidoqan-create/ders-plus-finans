@@ -1,7 +1,7 @@
 import { createHash as sha256 } from "node:crypto";
 import type { IncomingMessage, ServerResponse } from "node:http";
 
-const ALLOWED_USERS = new Set(["hatice", "ahmet"]);
+const ALLOWED_USERS = new Set(["hatice", "ahmet", "ayse"]);
 const TARGET_USERS = ["hatice", "ahmet"];
 const PUSH_RECEIPT_NO = "PUSH-SUB";
 const DEFAULT_VAPID_PUBLIC =

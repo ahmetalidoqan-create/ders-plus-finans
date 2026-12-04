@@ -86,9 +86,12 @@ export type AppData = {
   settings: AppSettings;
 };
 
+export type UserRole = "admin" | "collector";
+
 export type AdminUser = {
   email: string;
   name: string;
+  role: UserRole;
 };
 
 export type PaymentPlanInput = {

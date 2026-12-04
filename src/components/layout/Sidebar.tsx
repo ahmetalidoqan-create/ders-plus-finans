@@ -11,6 +11,8 @@ import {
   X,
 } from "lucide-react";
 import { useAppData } from "@/context/AppDataContext";
+import { useAuth } from "@/context/AuthContext";
+import { canAccessPath } from "@/lib/access";
 import { getLogoIcon } from "@/lib/logoIcons";
 
 const items = [
@@ -31,7 +33,9 @@ type SidebarProps = {
 
 export function Sidebar({ open, onClose }: SidebarProps) {
   const { data } = useAppData();
+  const { user } = useAuth();
   const LogoIcon = getLogoIcon(data.settings.logoIcon);
+  const navItems = items.filter((item) => canAccessPath(user, item.to));
 
   return (
     <>
@@ -66,7 +70,7 @@ export function Sidebar({ open, onClose }: SidebarProps) {
           </button>
         </div>
         <nav className="flex-1 space-y-1 px-3 pb-6">
-          {items.map(({ to, label, icon: Icon }) => (
+          {navItems.map(({ to, label, icon: Icon }) => (
             <NavLink
               key={to}
               to={to}

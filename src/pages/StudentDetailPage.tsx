@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Link, Navigate, useNavigate, useParams } from "react-router-dom";
 import { ArrowLeft, CalendarClock, FileText, ListChecks, Pencil, PlusCircle, ScrollText, Trash2, Wallet } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
+import { isCollector } from "@/lib/access";
 import { useAppData } from "@/context/AppDataContext";
 import { formatDate, formatMoney } from "@/lib/format";
 import { paymentMethodLabel } from "@/lib/constants";
@@ -32,6 +33,7 @@ export function StudentDetailPage() {
   const { studentId } = useParams<{ studentId: string }>();
   const navigate = useNavigate();
   const { user } = useAuth();
+  const collector = isCollector(user);
   const {
     data,
     loading,
@@ -179,35 +181,37 @@ export function StudentDetailPage() {
             <p className="mt-1 text-xs text-slate-400">Kayıt tarihi: {formatDate(student.joinedAt)}</p>
           </div>
         </div>
-        <div className="flex shrink-0 flex-wrap gap-2">
-          <button type="button" className="btn-primary" onClick={() => setStatementOpen(true)}>
-            <ScrollText size={16} /> Ekstre / Hesap Özeti
-          </button>
-          <button type="button" className="btn-secondary" onClick={() => setEditOpen(true)}>
-            Düzenle
-          </button>
-          <button
-            type="button"
-            className="btn-secondary"
-            onClick={() => updateStudent({ ...student, status: frozen ? "active" : "frozen" })}
-          >
-            {frozen ? "Çöz" : "Dondur"}
-          </button>
-          <button
-            type="button"
-            className="btn-secondary text-red-600 hover:bg-red-50 hover:text-red-700"
-            onClick={() => {
-              const confirmed = window.confirm(
-                `${student.fullName} silinecek. Tüm taksit ve ödeme kayıtları da silinecek. Emin misiniz?`,
-              );
-              if (!confirmed) return;
-              deleteStudent(student.id);
-              navigate("/ogrenciler", { replace: true });
-            }}
-          >
-            <Trash2 size={16} /> Öğrenciyi sil
-          </button>
-        </div>
+        {collector ? null : (
+          <div className="flex shrink-0 flex-wrap gap-2">
+            <button type="button" className="btn-primary" onClick={() => setStatementOpen(true)}>
+              <ScrollText size={16} /> Ekstre / Hesap Özeti
+            </button>
+            <button type="button" className="btn-secondary" onClick={() => setEditOpen(true)}>
+              Düzenle
+            </button>
+            <button
+              type="button"
+              className="btn-secondary"
+              onClick={() => updateStudent({ ...student, status: frozen ? "active" : "frozen" })}
+            >
+              {frozen ? "Çöz" : "Dondur"}
+            </button>
+            <button
+              type="button"
+              className="btn-secondary text-red-600 hover:bg-red-50 hover:text-red-700"
+              onClick={() => {
+                const confirmed = window.confirm(
+                  `${student.fullName} silinecek. Tüm taksit ve ödeme kayıtları da silinecek. Emin misiniz?`,
+                );
+                if (!confirmed) return;
+                deleteStudent(student.id);
+                navigate("/ogrenciler", { replace: true });
+              }}
+            >
+              <Trash2 size={16} /> Öğrenciyi sil
+            </button>
+          </div>
+        )}
       </div>
 
       <div className="grid gap-4 sm:grid-cols-3">
@@ -234,27 +238,29 @@ export function StudentDetailPage() {
                   : "Henüz taksit planı oluşturulmadı."}
             </p>
           </div>
-          <div className="flex flex-wrap gap-2">
-            {hasCollections ? (
-              <button
-                type="button"
-                className="btn-secondary text-red-600 hover:bg-red-50 hover:text-red-700"
-                onClick={handleDeleteAllCollections}
-              >
-                <Trash2 size={16} /> Tüm tahsilatları sil
-              </button>
-            ) : null}
-            {frozen ? null : (
-              <>
-                <button type="button" className="btn-secondary" onClick={() => setPaymentOpen(true)}>
-                  <PlusCircle size={16} /> Ödeme ekle
+          {collector ? null : (
+            <div className="flex flex-wrap gap-2">
+              {hasCollections ? (
+                <button
+                  type="button"
+                  className="btn-secondary text-red-600 hover:bg-red-50 hover:text-red-700"
+                  onClick={handleDeleteAllCollections}
+                >
+                  <Trash2 size={16} /> Tüm tahsilatları sil
                 </button>
-                <button type="button" className="btn-primary" onClick={() => setPlanOpen(true)}>
-                  Taksit planı oluştur
-                </button>
-              </>
-            )}
-          </div>
+              ) : null}
+              {frozen ? null : (
+                <>
+                  <button type="button" className="btn-secondary" onClick={() => setPaymentOpen(true)}>
+                    <PlusCircle size={16} /> Ödeme ekle
+                  </button>
+                  <button type="button" className="btn-primary" onClick={() => setPlanOpen(true)}>
+                    Taksit planı oluştur
+                  </button>
+                </>
+              )}
+            </div>
+          )}
         </div>
 
         {rows.length > 0 ? (
@@ -301,32 +307,36 @@ export function StudentDetailPage() {
                           >
                             <Pencil size={13} /> Tahsilatı düzenle
                           </button>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              const next = buildReceiptData({
-                                student,
-                                payments: data.payments,
-                                paidThis: p.amount,
-                                date: p.paidAt ?? undefined,
-                                method: p.method,
-                                description: paymentLabel(p),
-                                remainingInstallments: countRemainingInstallments(data.payments, student.id),
-                              });
-                              setReceipt(next);
-                              void saveReceiptToSupabase(next, student.id);
-                            }}
-                            className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-medium text-slate-500 transition hover:bg-slate-100 hover:text-slate-800"
-                          >
-                            <FileText size={13} /> Makbuz
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => handleDeleteCollection(p)}
-                            className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-medium text-red-500 transition hover:bg-red-50 hover:text-red-600"
-                          >
-                            <Trash2 size={13} /> Tahsilatı sil
-                          </button>
+                          {collector ? null : (
+                            <>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  const next = buildReceiptData({
+                                    student,
+                                    payments: data.payments,
+                                    paidThis: p.amount,
+                                    date: p.paidAt ?? undefined,
+                                    method: p.method,
+                                    description: paymentLabel(p),
+                                    remainingInstallments: countRemainingInstallments(data.payments, student.id),
+                                  });
+                                  setReceipt(next);
+                                  void saveReceiptToSupabase(next, student.id);
+                                }}
+                                className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-medium text-slate-500 transition hover:bg-slate-100 hover:text-slate-800"
+                              >
+                                <FileText size={13} /> Makbuz
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => handleDeleteCollection(p)}
+                                className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-medium text-red-500 transition hover:bg-red-50 hover:text-red-600"
+                              >
+                                <Trash2 size={13} /> Tahsilatı sil
+                              </button>
+                            </>
+                          )}
                         </div>
                       )}
                     </td>
@@ -351,7 +361,7 @@ export function StudentDetailPage() {
               Ödeme ekle ile girilen kayıtlar burada listelenir. İstemediğiniz tutarı silebilirsiniz.
             </p>
           </div>
-          {frozen ? null : (
+          {frozen || collector ? null : (
             <button type="button" className="btn-secondary" onClick={() => setPaymentOpen(true)}>
               <PlusCircle size={16} /> Ödeme ekle
             </button>
@@ -401,13 +411,15 @@ export function StudentDetailPage() {
                             <Pencil size={13} /> Tahsilatı düzenle
                           </button>
                         ) : null}
-                        <button
-                          type="button"
-                          onClick={() => handleDeleteExtraPayment(p)}
-                          className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-medium text-red-500 transition hover:bg-red-50 hover:text-red-600"
-                        >
-                          <Trash2 size={13} /> Ödemeyi sil
-                        </button>
+                        {collector ? null : (
+                          <button
+                            type="button"
+                            onClick={() => handleDeleteExtraPayment(p)}
+                            className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-medium text-red-500 transition hover:bg-red-50 hover:text-red-600"
+                          >
+                            <Trash2 size={13} /> Ödemeyi sil
+                          </button>
+                        )}
                       </div>
                     </td>
                   </tr>

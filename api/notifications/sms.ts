@@ -1,6 +1,6 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
 
-const ALLOWED_USERS = new Set(["hatice", "ahmet"]);
+const ALLOWED_USERS = new Set(["hatice", "ahmet", "ayse"]);
 
 const NETGSM_ERRORS: Record<string, string> = {
   "20": "Mesaj metni hatalı veya karakter sınırı aşıldı.",

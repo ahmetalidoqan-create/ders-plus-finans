@@ -9,8 +9,9 @@ export const ACCESS_PASSWORD_KEY = "dersplus_access_password";
 export const FINANCE_STORAGE_KEYS = [DATA_KEY, DATA_READY_KEY, ACCESS_PASSWORD_KEY] as const;
 
 export const APP_USERS = [
-  { username: "hatice", password: "123071", name: "Hatice" },
-  { username: "ahmet", password: "180760", name: "Ahmet" },
+  { username: "hatice", password: "123071", name: "Hatice", role: "admin" as const },
+  { username: "ahmet", password: "180760", name: "Ahmet", role: "admin" as const },
+  { username: "ayse", password: "240571", name: "Ayşe", role: "collector" as const },
 ] as const;
 export const CURRENT_DATA_VERSION = 3 as const;
 
