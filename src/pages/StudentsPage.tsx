@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
-import { ChevronRight, FileText, Filter, Plus, Search } from "lucide-react";
+import { FileText, Filter, Plus, Search } from "lucide-react";
 import { useAppData } from "@/context/AppDataContext";
 import { useAuth } from "@/context/AuthContext";
 import { isCollector } from "@/lib/access";
@@ -133,7 +133,28 @@ export function StudentsPage() {
       </div>
 
       <div className="card overflow-hidden">
-        <div className="overflow-x-auto">
+        <div className="divide-y divide-slate-100 md:hidden">
+          {rows.map(({ student: s }) => (
+            <div key={s.id} className="flex items-center gap-3 px-3 py-3">
+              <Avatar name={s.fullName} photoUrl={s.photoUrl} size={36} />
+              <div className="min-w-0 flex-1">
+                <p className="truncate font-medium text-slate-900">{s.fullName}</p>
+                <p className="truncate text-xs text-slate-500">{s.classroom}</p>
+              </div>
+              <Link
+                to={`/ogrenciler/${s.id}`}
+                className="shrink-0 rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs font-semibold text-slate-700"
+              >
+                Detay
+              </Link>
+            </div>
+          ))}
+          {rows.length === 0 ? (
+            <p className="px-4 py-10 text-center text-sm text-slate-500">Filtrelerle eşleşen öğrenci bulunamadı.</p>
+          ) : null}
+        </div>
+
+        <div className="hidden overflow-x-auto md:block">
           <table className="min-w-full text-left text-sm">
             <thead className="bg-slate-50 text-slate-500">
               <tr>
@@ -232,8 +253,11 @@ export function StudentsPage() {
                           </button>
                         </>
                       )}
-                      <Link to={`/ogrenciler/${s.id}`} className="text-slate-400 hover:text-brand-600">
-                        <ChevronRight size={16} />
+                      <Link
+                        to={`/ogrenciler/${s.id}`}
+                        className="rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs font-semibold text-slate-700 hover:border-brand-300 hover:text-brand-700"
+                      >
+                        Detay
                       </Link>
                     </div>
                   </td>
