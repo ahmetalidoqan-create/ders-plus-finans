@@ -27,8 +27,8 @@ export function ReceiptSheet({ data }: Props) {
       <div className="space-y-5 px-7 py-6">
         <div className="grid grid-cols-2 gap-3 text-sm">
           <div className="rounded-2xl bg-slate-50 px-3.5 py-3">
-            <p className="text-[11px] font-medium uppercase tracking-wide text-slate-400">Açıklama</p>
-            <p className="mt-1 font-semibold">{data.description}</p>
+            <p className="text-[11px] font-medium uppercase tracking-wide text-slate-400">Ödenen taksit</p>
+            <p className="mt-1 font-semibold">{data.description || "Tahsilat"}</p>
           </div>
           <div className="rounded-2xl bg-slate-50 px-3.5 py-3">
             <p className="text-[11px] font-medium uppercase tracking-wide text-slate-400">Yöntem</p>
@@ -37,6 +37,7 @@ export function ReceiptSheet({ data }: Props) {
         </div>
 
         <div className="overflow-hidden rounded-2xl border border-slate-100">
+          <Row label="Ödenen taksit" value={data.description || "Tahsilat"} />
           <Row label="Anlaşılan tutar" value={formatMoney(data.agreementTotal)} />
           <Row label="Bu tahsilat" value={formatMoney(data.paidThis)} accent />
           <Row label="Toplam ödenen" value={formatMoney(data.paidTotal)} />

@@ -83,6 +83,7 @@ export function StudentDetailPage() {
         0,
         countRemainingInstallments(data.payments, student.id) - (input.amount >= p.amount ? 1 : 0),
       ),
+      includePaidThis: true,
     });
     setSmsNotice(null);
     setReceipt(next);

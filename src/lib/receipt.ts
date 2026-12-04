@@ -63,8 +63,12 @@ export function buildReceiptData(input: {
   method?: PaymentMethod | null;
   description: string;
   remainingInstallments: number;
+  includePaidThis?: boolean;
 }): ReceiptData {
   const finance = getStudentFinance(input.student, input.payments);
+  const paidThis = Math.max(0, input.paidThis);
+  const paidTotal = input.includePaidThis ? finance.paid + paidThis : finance.paid;
+  const remaining = Math.max(finance.total - paidTotal, 0);
   return {
     receiptNo: `DP-${todayISO().replaceAll("-", "")}-${uid("mk").slice(-4).toUpperCase()}`,
     date: input.date ?? todayISO(),
@@ -75,9 +79,9 @@ export function buildReceiptData(input: {
     description: input.description,
     methodLabel: paymentMethodLabel(input.method ?? null),
     agreementTotal: finance.total,
-    paidThis: input.paidThis,
-    paidTotal: finance.paid,
-    remaining: finance.remaining,
+    paidThis,
+    paidTotal,
+    remaining,
     remainingInstallments: input.remainingInstallments,
   };
 }
