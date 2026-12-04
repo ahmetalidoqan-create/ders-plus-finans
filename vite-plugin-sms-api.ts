@@ -1,6 +1,7 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
 import type { Plugin, PreviewServer, ViteDevServer } from "vite";
 import { handleSmsPost } from "./api/notifications/sms.ts";
+import { handlePushPost } from "./api/notifications/push.ts";
 
 function readBody(req: IncomingMessage) {
   return new Promise<string>((resolve, reject) => {
@@ -23,27 +24,35 @@ function attachSmsApi(server: ViteDevServer | PreviewServer) {
       next();
       return;
     }
-    void handle(req, res);
+    void handle(req, res, "sms");
+  });
+  server.middlewares.use("/api/notifications/push", (req, res, next) => {
+    if (req.method !== "POST") {
+      next();
+      return;
+    }
+    void handle(req, res, "push");
   });
 }
 
-async function handle(req: IncomingMessage, res: ServerResponse) {
+async function handle(req: IncomingMessage, res: ServerResponse, kind: "sms" | "push") {
   try {
     const raw = await readBody(req);
     const payload = raw.trim() ? JSON.parse(raw) : {};
-    const result = await handleSmsPost({
+    const input = {
       origin: headerValue(req.headers, "origin"),
       referer: headerValue(req.headers, "referer"),
       user: headerValue(req.headers, "x-dersplus-user"),
       payload,
-    });
+    };
+    const result = kind === "sms" ? await handleSmsPost(input) : await handlePushPost(input);
     res.statusCode = result.status;
     res.setHeader("Content-Type", "application/json; charset=utf-8");
     res.end(JSON.stringify(result.json));
   } catch {
     res.statusCode = 500;
     res.setHeader("Content-Type", "application/json; charset=utf-8");
-    res.end(JSON.stringify({ error: "SMS gönderilemedi." }));
+    res.end(JSON.stringify({ error: kind === "sms" ? "SMS gönderilemedi." : "Bildirim gönderilemedi." }));
   }
 }
 

@@ -1,6 +1,7 @@
 import { formatMoney } from "@/lib/format";
 import { normalizeTrMobile } from "@/lib/phone";
 import { publicMakbuzUrl } from "@/lib/receipt";
+import { sendAdminCollectionPush } from "@/lib/push";
 import type { Student } from "@/types";
 
 export type PaymentSmsResult = {
@@ -78,14 +79,16 @@ export async function notifyCollectionSms(input: {
   const sms = await sendSmsNotify({
     phones,
     message: parentPaymentSmsCopy(input.student.fullName, input.makbuzUrl),
-    adminMessage: paymentReceivedSmsCopy({
-      studentName: input.student.fullName,
-      amount: input.amount,
-      installmentNo: input.installmentNo ?? null,
-      collectedBy,
-    }),
     username: input.username,
   }).catch(() => ({ ok: false as const, error: "SMS gönderilemedi." }));
+  void sendAdminCollectionPush({
+    studentName: input.student.fullName,
+    studentId: input.student.id,
+    amount: input.amount,
+    installmentNo: input.installmentNo ?? null,
+    collectedBy,
+    username: input.username,
+  }).catch(() => undefined);
 
   if (phones.length === 0) {
     return { phones, ok: false, error: sms.error || "Gönderilecek kayıtlı numara bulunamadı." };
