@@ -33,10 +33,17 @@ function headerValue(headers: IncomingMessage["headers"], name: string) {
   return String(value || "");
 }
 
+function cleanEnv(value: string | undefined) {
+  return String(value ?? "")
+    .replace(/^\uFEFF/, "")
+    .replace(/[\u0000-\u001F]/g, "")
+    .trim();
+}
+
 function getNetgsmCreds(): NetgsmCreds | null {
-  const usercode = process.env.NETGSM_USERCODE?.trim() || process.env.NETGSM_USERNAME?.trim();
-  const password = process.env.NETGSM_PASSWORD?.trim();
-  const msgheader = process.env.NETGSM_MSGHEADER?.trim();
+  const usercode = cleanEnv(process.env.NETGSM_USERCODE) || cleanEnv(process.env.NETGSM_USERNAME);
+  const password = cleanEnv(process.env.NETGSM_PASSWORD);
+  const msgheader = cleanEnv(process.env.NETGSM_MSGHEADER);
   if (!usercode || !password || !msgheader) return null;
   return { usercode, password, msgheader };
 }
@@ -95,6 +102,7 @@ function parseNetgsmResult(text: string): NetgsmSendResult {
 
 function shouldFallback(result: NetgsmSendResult) {
   if (result.ok) return false;
+  if (result.code === "30" || result.code === "70") return true;
   if (result.code && NETGSM_ERRORS[result.code]) return false;
   const raw = result.raw.toLowerCase();
   return !raw || raw.includes("<html") || raw.includes("not found") || raw.includes("cannot post");
@@ -123,7 +131,7 @@ async function netgsmSendGet(phones: string[], message: string, creds: NetgsmCre
   const url = new URL("https://api.netgsm.com.tr/sms/send/get");
   url.searchParams.set("usercode", creds.usercode);
   url.searchParams.set("password", creds.password);
-  url.searchParams.set("gsmno", phones.join(","));
+  url.searchParams.set("gsmno", phones.map((no) => (no.startsWith("90") ? no : `90${no}`)).join(","));
   url.searchParams.set("message", message);
   url.searchParams.set("msgheader", creds.msgheader);
   url.searchParams.set("encoding", "TR");
