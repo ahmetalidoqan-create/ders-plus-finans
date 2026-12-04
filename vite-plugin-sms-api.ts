@@ -1,7 +1,7 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
 import type { Plugin, PreviewServer, ViteDevServer } from "vite";
 import { handleSmsPost } from "./api/notifications/sms.ts";
-import { handlePushPost } from "./api/notifications/push.ts";
+import { handlePushGet, handlePushPost } from "./api/notifications/push.ts";
 
 function readBody(req: IncomingMessage) {
   return new Promise<string>((resolve, reject) => {
@@ -27,6 +27,13 @@ function attachSmsApi(server: ViteDevServer | PreviewServer) {
     void handle(req, res, "sms");
   });
   server.middlewares.use("/api/notifications/push", (req, res, next) => {
+    if (req.method === "GET") {
+      const result = handlePushGet();
+      res.statusCode = result.status;
+      res.setHeader("Content-Type", "application/json; charset=utf-8");
+      res.end(JSON.stringify(result.json));
+      return;
+    }
     if (req.method !== "POST") {
       next();
       return;

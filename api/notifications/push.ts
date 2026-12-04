@@ -1,9 +1,36 @@
+import { createRequire } from "node:module";
+import { createHash as sha256 } from "node:crypto";
 import type { IncomingMessage, ServerResponse } from "node:http";
 
-const ALLOWED_USERS = new Set(["hatice", "ahmet"]);
-const PANEL_PUSH_URL = "https://panel.dersplusakademi.com/api/notifications/finance-push";
+const require = createRequire(import.meta.url);
+const webpush = require("web-push") as typeof import("web-push");
 
-type PushPayload = { title?: string; body?: string; url?: string };
+const ALLOWED_USERS = new Set(["hatice", "ahmet"]);
+const TARGET_USER = "ahmet";
+const PUSH_RECEIPT_NO = "PUSH-SUB";
+const DEFAULT_VAPID_PUBLIC =
+  "BM3Z0TQT5CStAJGGrBxqnQ5SJoZdRs0e8H4H1ZIX1Nu9QjJhEdjxEcj7gnVSiaV6DHE7IVaaRrGFzMp5j4uTWSw";
+const SUPABASE_URL = "https://wfvwjyzkneinfifkjirc.supabase.co";
+const SUPABASE_KEY =
+  process.env.VITE_SUPABASE_PUBLISHABLE_KEY ||
+  process.env.SUPABASE_PUBLISHABLE_KEY ||
+  "sb_publishable_wwTnvjwLLnRRG-AiZw5QfQ_6nj6NBam";
+
+type PushPayload = {
+  action?: string;
+  title?: string;
+  body?: string;
+  url?: string;
+  subscription?: {
+    endpoint?: string;
+    keys?: { p256dh?: string; auth?: string };
+  };
+};
+
+type WebPushSub = {
+  endpoint: string;
+  keys: { p256dh: string; auth: string };
+};
 
 function headerValue(headers: IncomingMessage["headers"], name: string) {
   const value = headers[name] ?? headers[name.toLowerCase()];
@@ -18,6 +45,14 @@ function cleanEnv(value: string | undefined) {
     .trim();
 }
 
+function vapidPublicKey() {
+  return cleanEnv(process.env.VAPID_PUBLIC_KEY) || DEFAULT_VAPID_PUBLIC;
+}
+
+function vapidPrivateKey() {
+  return cleanEnv(process.env.VAPID_PRIVATE_KEY);
+}
+
 function isAllowedOrigin(origin: string, referer: string) {
   if (process.env.VERCEL !== "1") return true;
   const allowed = [
@@ -27,6 +62,118 @@ function isAllowedOrigin(origin: string, referer: string) {
   ];
   if (allowed.some((item) => origin === item || referer.startsWith(item))) return true;
   return /^https:\/\/ders-plus-finans[a-z0-9-]*\.vercel\.app$/i.test(origin);
+}
+
+function subId(endpoint: string) {
+  return `pushsub-${sha256("sha256").update(endpoint).digest("hex").slice(0, 24)}`;
+}
+
+async function supabaseRequest(path: string, init?: RequestInit) {
+  const res = await fetch(`${SUPABASE_URL}/rest/v1/${path}`, {
+    ...init,
+    headers: {
+      apikey: SUPABASE_KEY,
+      Authorization: `Bearer ${SUPABASE_KEY}`,
+      "Content-Type": "application/json",
+      Prefer: "return=representation",
+      ...(init?.headers ?? {}),
+    },
+  });
+  const text = await res.text();
+  let json: unknown = null;
+  try {
+    json = text ? JSON.parse(text) : null;
+  } catch {
+    json = { error: text };
+  }
+  return { ok: res.ok, status: res.status, json };
+}
+
+function parseSub(raw: unknown): WebPushSub | null {
+  const row = raw as {
+    endpoint?: string;
+    p256dh?: string;
+    auth?: string;
+    description?: string;
+  };
+  if (row.endpoint && row.p256dh && row.auth) {
+    return { endpoint: row.endpoint, keys: { p256dh: row.p256dh, auth: row.auth } };
+  }
+  try {
+    const parsed = JSON.parse(String(row.description ?? "")) as WebPushSub;
+    if (parsed.endpoint && parsed.keys?.p256dh && parsed.keys?.auth) return parsed;
+  } catch {
+    return null;
+  }
+  return null;
+}
+
+async function saveSubscription(username: string, sub: WebPushSub) {
+  const id = subId(sub.endpoint);
+  const table = await supabaseRequest("push_subscriptions?on_conflict=id", {
+    method: "POST",
+    headers: { Prefer: "resolution=merge-duplicates,return=minimal" },
+    body: JSON.stringify({
+      id,
+      username,
+      endpoint: sub.endpoint,
+      p256dh: sub.keys.p256dh,
+      auth: sub.keys.auth,
+    }),
+  });
+  if (table.ok || table.status === 201 || table.status === 409) return;
+  await supabaseRequest("receipts?on_conflict=id", {
+    method: "POST",
+    headers: { Prefer: "resolution=merge-duplicates,return=minimal" },
+    body: JSON.stringify({
+      id,
+      receipt_no: PUSH_RECEIPT_NO,
+      date: "2000-01-01",
+      student_id: null,
+      student_name: username,
+      classroom: "",
+      phone: "",
+      parent_phone: "",
+      description: JSON.stringify(sub),
+      method_label: "push",
+      agreement_total: 0,
+      paid_this: 0,
+      paid_total: 0,
+      remaining: 0,
+      remaining_installments: 0,
+    }),
+  });
+}
+
+async function loadTargetSubscriptions(): Promise<WebPushSub[]> {
+  const table = await supabaseRequest(
+    `push_subscriptions?username=eq.${encodeURIComponent(TARGET_USER)}&select=endpoint,p256dh,auth`,
+  );
+  if (table.ok && Array.isArray(table.json) && table.json.length > 0) {
+    return table.json.map(parseSub).filter((item): item is WebPushSub => Boolean(item));
+  }
+  const receipts = await supabaseRequest(
+    `receipts?receipt_no=eq.${PUSH_RECEIPT_NO}&student_name=eq.${encodeURIComponent(TARGET_USER)}&select=description`,
+  );
+  if (!receipts.ok || !Array.isArray(receipts.json)) return [];
+  return receipts.json.map(parseSub).filter((item): item is WebPushSub => Boolean(item));
+}
+
+async function dropDeadSubscription(endpoint: string) {
+  const id = subId(endpoint);
+  await supabaseRequest(`push_subscriptions?id=eq.${encodeURIComponent(id)}`, { method: "DELETE" });
+  await supabaseRequest(`receipts?id=eq.${encodeURIComponent(id)}`, { method: "DELETE" });
+}
+
+function configureWebPush() {
+  const privateKey = vapidPrivateKey();
+  if (!privateKey) return false;
+  webpush.setVapidDetails("mailto:info@dersplus.com", vapidPublicKey(), privateKey);
+  return true;
+}
+
+export function handlePushGet(): { status: number; json: unknown } {
+  return { status: 200, json: { publicKey: vapidPublicKey() } };
 }
 
 export async function handlePushPost(input: {
@@ -41,39 +188,60 @@ export async function handlePushPost(input: {
 
   const user = input.user.trim().toLocaleLowerCase("tr");
   if (!ALLOWED_USERS.has(user)) {
-    return { status: 401, json: { error: "Bildirim göndermek için giriş yapın." } };
-  }
-
-  const secret = cleanEnv(process.env.FINANS_PUSH_SECRET);
-  if (!secret) {
-    return { status: 503, json: { error: "Bildirim yapılandırılmamış." } };
+    return { status: 401, json: { error: "Bildirim için giriş yapın." } };
   }
 
   const payload = (input.payload ?? {}) as PushPayload;
+  const action = String(payload.action ?? "notify").trim();
+
+  if (action === "subscribe") {
+    if (user !== TARGET_USER) {
+      return { status: 200, json: { ok: true, skipped: true } };
+    }
+    const endpoint = String(payload.subscription?.endpoint ?? "").trim();
+    const p256dh = String(payload.subscription?.keys?.p256dh ?? "").trim();
+    const auth = String(payload.subscription?.keys?.auth ?? "").trim();
+    if (!endpoint || !p256dh || !auth) {
+      return { status: 400, json: { error: "Abonelik eksik." } };
+    }
+    await saveSubscription(user, { endpoint, keys: { p256dh, auth } });
+    return { status: 200, json: { ok: true } };
+  }
+
   const title = String(payload.title ?? "").trim();
   const body = String(payload.body ?? "").trim();
   if (!title || !body) {
     return { status: 400, json: { error: "Başlık ve mesaj zorunlu." } };
   }
+  if (!configureWebPush()) {
+    return { status: 503, json: { error: "Bildirim anahtarı yapılandırılmamış." } };
+  }
 
   const targetUrl = String(payload.url ?? "").trim() || "https://finans.dersplusakademi.com";
-  try {
-    const res = await fetch(PANEL_PUSH_URL, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "x-finans-push-secret": secret,
-      },
-      body: JSON.stringify({ title, body, url: targetUrl }),
-    });
-    const data = (await res.json().catch(() => ({}))) as { error?: string; id?: string };
-    if (!res.ok) {
-      return { status: res.status, json: { error: data.error || "Bildirim gönderilemedi." } };
-    }
-    return { status: 200, json: { ok: true, id: data.id } };
-  } catch {
-    return { status: 502, json: { error: "Bildirim gönderilemedi." } };
+  const subs = await loadTargetSubscriptions();
+  if (subs.length === 0) {
+    return { status: 422, json: { error: "Ahmet henüz finans uygulamasında bildirim izni vermedi." } };
   }
+
+  let sent = 0;
+  for (const sub of subs) {
+    try {
+      await webpush.sendNotification(
+        sub,
+        JSON.stringify({ title, body, url: targetUrl }),
+        { urgency: "high", TTL: 60 * 60 * 12 },
+      );
+      sent += 1;
+    } catch (error) {
+      const statusCode = Number((error as { statusCode?: number }).statusCode ?? 0);
+      if (statusCode === 404 || statusCode === 410) await dropDeadSubscription(sub.endpoint);
+    }
+  }
+
+  if (sent === 0) {
+    return { status: 422, json: { error: "Bildirim gönderilemedi. Finans uygulamasında bildirim iznini açın." } };
+  }
+  return { status: 200, json: { ok: true, sent } };
 }
 
 function readJsonBody(req: IncomingMessage & { body?: unknown }) {
@@ -92,8 +260,8 @@ function readJsonBody(req: IncomingMessage & { body?: unknown }) {
       }
       try {
         resolve(JSON.parse(raw));
-      } catch (error) {
-        reject(error);
+      } catch (err) {
+        reject(err);
       }
     });
     req.on("error", reject);
@@ -107,6 +275,10 @@ function sendJson(res: ServerResponse, status: number, json: unknown) {
 }
 
 export default async function handler(req: IncomingMessage & { body?: unknown }, res: ServerResponse) {
+  if (req.method === "GET") {
+    sendJson(res, 200, handlePushGet().json);
+    return;
+  }
   if (req.method !== "POST") {
     sendJson(res, 405, { error: "Method not allowed" });
     return;

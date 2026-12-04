@@ -14,6 +14,22 @@ export function paymentReceivedPushCopy(input: {
   };
 }
 
+function urlBase64ToUint8Array(base64String: string) {
+  const padding = "=".repeat((4 - (base64String.length % 4)) % 4);
+  const base64 = (base64String + padding).replace(/-/g, "+").replace(/_/g, "/");
+  const raw = window.atob(base64);
+  const output = new Uint8Array(raw.length);
+  for (let i = 0; i < raw.length; i += 1) output[i] = raw.charCodeAt(i);
+  return output;
+}
+
+async function pushHeaders(username: string) {
+  return {
+    "Content-Type": "application/json",
+    "x-dersplus-user": username.trim(),
+  };
+}
+
 export async function sendAdminCollectionPush(input: {
   studentName: string;
   studentId: string;
@@ -31,11 +47,9 @@ export async function sendAdminCollectionPush(input: {
   try {
     const res = await fetch("/api/notifications/push", {
       method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "x-dersplus-user": input.username?.trim() || "",
-      },
+      headers: await pushHeaders(input.username || ""),
       body: JSON.stringify({
+        action: "notify",
         title: copy.title,
         body: copy.body,
         url: `https://finans.dersplusakademi.com/ogrenciler/${encodeURIComponent(input.studentId)}`,
@@ -47,4 +61,44 @@ export async function sendAdminCollectionPush(input: {
   } catch {
     return { ok: false, error: "Bildirim gönderilemedi." };
   }
+}
+
+export function canUseWebPush() {
+  return (
+    typeof window !== "undefined" &&
+    "serviceWorker" in navigator &&
+    "PushManager" in window &&
+    "Notification" in window
+  );
+}
+
+export async function enableFinancePush(username: string): Promise<{ ok: boolean; error?: string }> {
+  if (!canUseWebPush()) {
+    return { ok: false, error: "Bu tarayıcı finans bildirimini desteklemiyor." };
+  }
+  const permission = await Notification.requestPermission();
+  if (permission !== "granted") {
+    return { ok: false, error: "Bildirim izni verilmedi." };
+  }
+  const keyRes = await fetch("/api/notifications/push");
+  const keyData = (await keyRes.json()) as { publicKey?: string };
+  if (!keyData.publicKey) return { ok: false, error: "Bildirim anahtarı alınamadı." };
+
+  const registration = await navigator.serviceWorker.register("/sw.js");
+  await navigator.serviceWorker.ready;
+  const existing = await registration.pushManager.getSubscription();
+  const subscription =
+    existing ??
+    (await registration.pushManager.subscribe({
+      userVisibleOnly: true,
+      applicationServerKey: urlBase64ToUint8Array(keyData.publicKey),
+    }));
+  const res = await fetch("/api/notifications/push", {
+    method: "POST",
+    headers: await pushHeaders(username),
+    body: JSON.stringify({ action: "subscribe", subscription }),
+  });
+  const data = (await res.json()) as { error?: string };
+  if (!res.ok) return { ok: false, error: data.error || "Bildirim kaydı yapılamadı." };
+  return { ok: true };
 }

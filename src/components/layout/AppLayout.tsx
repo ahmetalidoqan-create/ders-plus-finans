@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Outlet, useLocation } from "react-router-dom";
 import { LogOut, Menu } from "lucide-react";
 import { Sidebar } from "@/components/layout/Sidebar";
+import { FinancePushPrompt } from "@/components/FinancePushPrompt";
 import { useAuth } from "@/context/AuthContext";
 import { useAppData } from "@/context/AppDataContext";
 
@@ -68,6 +69,7 @@ export function AppLayout() {
               {syncError}
             </p>
           ) : null}
+          <FinancePushPrompt />
           {loading ? <p className="text-sm text-slate-500">Veriler Supabase üzerinden yükleniyor…</p> : <Outlet />}
         </main>
       </div>

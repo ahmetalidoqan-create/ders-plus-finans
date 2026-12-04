@@ -96,7 +96,17 @@ alter table public.teachers enable row level security;
 alter table public.payments enable row level security;
 alter table public.expenses enable row level security;
 alter table public.teacher_lessons enable row level security;
+create table if not exists public.push_subscriptions (
+  id text primary key,
+  username text not null,
+  endpoint text not null,
+  p256dh text not null,
+  auth text not null,
+  created_at timestamptz not null default now()
+);
+
 alter table public.receipts enable row level security;
+alter table public.push_subscriptions enable row level security;
 
 drop policy if exists app_settings_all on public.app_settings;
 drop policy if exists students_all on public.students;
@@ -105,6 +115,7 @@ drop policy if exists payments_all on public.payments;
 drop policy if exists expenses_all on public.expenses;
 drop policy if exists teacher_lessons_all on public.teacher_lessons;
 drop policy if exists receipts_all on public.receipts;
+drop policy if exists push_subscriptions_all on public.push_subscriptions;
 
 create policy app_settings_all on public.app_settings for all using (true) with check (true);
 create policy students_all on public.students for all using (true) with check (true);
@@ -113,12 +124,13 @@ create policy payments_all on public.payments for all using (true) with check (t
 create policy expenses_all on public.expenses for all using (true) with check (true);
 create policy teacher_lessons_all on public.teacher_lessons for all using (true) with check (true);
 create policy receipts_all on public.receipts for all using (true) with check (true);
+create policy push_subscriptions_all on public.push_subscriptions for all using (true) with check (true);
 
 do $$
 declare
   tbl text;
 begin
-  foreach tbl in array array['app_settings','students','teachers','payments','expenses','teacher_lessons','receipts']
+  foreach tbl in array array['app_settings','students','teachers','payments','expenses','teacher_lessons','receipts','push_subscriptions']
   loop
     begin
       execute format('alter publication supabase_realtime add table public.%I', tbl);
