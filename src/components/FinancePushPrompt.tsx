@@ -3,16 +3,19 @@ import { Bell } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
 import { canUseWebPush, enableFinancePush } from "@/lib/push";
 
+const PUSH_USERS = new Set(["ahmet", "hatice"]);
+
 export function FinancePushPrompt() {
   const { user } = useAuth();
   const [visible, setVisible] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
-  const isAhmet = user?.email?.toLocaleLowerCase("tr") === "ahmet";
+  const username = user?.email?.trim().toLocaleLowerCase("tr") || "";
+  const canReceive = PUSH_USERS.has(username);
 
   useEffect(() => {
-    if (!isAhmet || !canUseWebPush()) {
+    if (!canReceive || !canUseWebPush()) {
       setVisible(false);
       return;
     }
@@ -21,21 +24,21 @@ export function FinancePushPrompt() {
       return;
     }
     if (Notification.permission === "granted") {
-      void enableFinancePush("ahmet").then((result) => {
+      void enableFinancePush(username).then((result) => {
         setVisible(!result.ok);
         if (!result.ok) setError(result.error || "");
       });
       return;
     }
     setVisible(true);
-  }, [isAhmet]);
+  }, [canReceive, username]);
 
-  if (!isAhmet || !visible) return null;
+  if (!canReceive || !visible) return null;
 
   async function enable() {
     setBusy(true);
     setError("");
-    const result = await enableFinancePush("ahmet");
+    const result = await enableFinancePush(username);
     setBusy(false);
     if (result.ok) {
       setVisible(false);

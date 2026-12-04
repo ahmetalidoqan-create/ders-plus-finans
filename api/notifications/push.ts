@@ -2,7 +2,7 @@ import { createHash as sha256 } from "node:crypto";
 import type { IncomingMessage, ServerResponse } from "node:http";
 
 const ALLOWED_USERS = new Set(["hatice", "ahmet"]);
-const TARGET_USER = "ahmet";
+const TARGET_USERS = ["hatice", "ahmet"];
 const PUSH_RECEIPT_NO = "PUSH-SUB";
 const DEFAULT_VAPID_PUBLIC =
   "BM3Z0TQT5CStAJGGrBxqnQ5SJoZdRs0e8H4H1ZIX1Nu9QjJhEdjxEcj7gnVSiaV6DHE7IVaaRrGFzMp5j4uTWSw";
@@ -142,18 +142,30 @@ async function saveSubscription(username: string, sub: WebPushSub) {
   return receipts.ok || receipts.status === 201 || receipts.status === 409;
 }
 
+function uniqueSubs(items: WebPushSub[]) {
+  const seen = new Set<string>();
+  const out: WebPushSub[] = [];
+  for (const item of items) {
+    if (seen.has(item.endpoint)) continue;
+    seen.add(item.endpoint);
+    out.push(item);
+  }
+  return out;
+}
+
 async function loadTargetSubscriptions(): Promise<WebPushSub[]> {
+  const users = TARGET_USERS.map(encodeURIComponent).join(",");
   const table = await supabaseRequest(
-    `push_subscriptions?username=eq.${encodeURIComponent(TARGET_USER)}&select=endpoint,p256dh,auth`,
+    `push_subscriptions?username=in.(${users})&select=endpoint,p256dh,auth`,
   );
   if (table.ok && Array.isArray(table.json) && table.json.length > 0) {
-    return table.json.map(parseSub).filter((item): item is WebPushSub => Boolean(item));
+    return uniqueSubs(table.json.map(parseSub).filter((item): item is WebPushSub => Boolean(item)));
   }
   const receipts = await supabaseRequest(
-    `receipts?receipt_no=eq.${PUSH_RECEIPT_NO}&student_name=eq.${encodeURIComponent(TARGET_USER)}&select=description`,
+    `receipts?receipt_no=eq.${PUSH_RECEIPT_NO}&student_name=in.(${users})&select=description`,
   );
   if (!receipts.ok || !Array.isArray(receipts.json)) return [];
-  return receipts.json.map(parseSub).filter((item): item is WebPushSub => Boolean(item));
+  return uniqueSubs(receipts.json.map(parseSub).filter((item): item is WebPushSub => Boolean(item)));
 }
 
 async function dropDeadSubscription(endpoint: string) {
@@ -194,7 +206,7 @@ export async function handlePushPost(input: {
   const action = String(payload.action ?? "notify").trim();
 
   if (action === "subscribe") {
-    if (user !== TARGET_USER) {
+    if (!TARGET_USERS.includes(user)) {
       return { status: 200, json: { ok: true, skipped: true } };
     }
     const endpoint = String(payload.subscription?.endpoint ?? "").trim();
@@ -221,7 +233,7 @@ export async function handlePushPost(input: {
   const targetUrl = String(payload.url ?? "").trim() || "https://finans.dersplusakademi.com";
   const subs = await loadTargetSubscriptions();
   if (subs.length === 0) {
-    return { status: 422, json: { error: "Ahmet henüz finans uygulamasında bildirim izni vermedi." } };
+    return { status: 422, json: { error: "Finans uygulamasında bildirim izni henüz verilmedi." } };
   }
 
   let sent = 0;
