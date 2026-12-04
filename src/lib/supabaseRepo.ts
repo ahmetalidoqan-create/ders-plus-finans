@@ -349,9 +349,28 @@ export async function clearFinanceInSupabase(settings: AppSettings) {
   );
 }
 
+function mapReceipt(row: Record<string, unknown>): ReceiptData {
+  return {
+    receiptNo: String(row.receipt_no ?? ""),
+    date: String(row.date ?? "").slice(0, 10),
+    studentName: String(row.student_name ?? ""),
+    classroom: String(row.classroom ?? ""),
+    phone: String(row.phone ?? ""),
+    parentPhone: String(row.parent_phone ?? ""),
+    description: String(row.description ?? ""),
+    methodLabel: String(row.method_label ?? ""),
+    agreementTotal: num(row.agreement_total),
+    paidThis: num(row.paid_this),
+    paidTotal: num(row.paid_total),
+    remaining: num(row.remaining),
+    remainingInstallments: Math.round(num(row.remaining_installments)),
+  };
+}
+
 export async function saveReceiptToSupabase(data: ReceiptData, studentId?: string) {
+  const id = uid("rcpt");
   const { error } = await supabase.from("receipts").upsert({
-    id: uid("rcpt"),
+    id,
     receipt_no: data.receiptNo,
     date: data.date,
     student_id: studentId ?? null,
@@ -368,6 +387,16 @@ export async function saveReceiptToSupabase(data: ReceiptData, studentId?: strin
     remaining_installments: data.remainingInstallments,
   });
   if (error) throw error;
+  return id;
+}
+
+export async function loadReceiptFromSupabase(id: string): Promise<ReceiptData | null> {
+  const token = id.trim();
+  if (!token) return null;
+  const { data, error } = await supabase.from("receipts").select("*").eq("id", token).maybeSingle();
+  if (error) throw error;
+  if (!data) return null;
+  return mapReceipt(data as Record<string, unknown>);
 }
 
 export function subscribeToFinanceChanges(onChange: () => void) {

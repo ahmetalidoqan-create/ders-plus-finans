@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { CheckCircle2, ChevronLeft, Search } from "lucide-react";
+import { useAuth } from "@/context/AuthContext";
 import type { CollectionInput } from "@/lib/finance";
 import { getStudentFinance, getStudentPayments, isStudentFrozen } from "@/lib/finance";
 import type { Payment, PaymentMethod, Student } from "@/types";
@@ -10,7 +11,9 @@ import { FormField } from "@/components/modals/FormField";
 import { Avatar } from "@/components/Avatar";
 import { PaymentStatusBadge } from "@/components/PaymentStatusBadge";
 import { ReceiptActions } from "@/components/receipt/ReceiptActions";
+import { SmsStatus } from "@/components/SmsStatus";
 import type { ReceiptData } from "@/lib/receipt";
+import { notifyCollectionAfterReceipt, type PaymentSmsResult } from "@/lib/sms";
 import { saveReceiptToSupabase } from "@/lib/supabaseRepo";
 
 type Props = {
@@ -29,6 +32,7 @@ function paymentLabel(p: Payment) {
 }
 
 export function CollectionFormModal({ students, payments, onClose, onCollect, onCollectInstallment }: Props) {
+  const { user } = useAuth();
   const [query, setQuery] = useState("");
   const [studentId, setStudentId] = useState<string | null>(null);
   const [paymentId, setPaymentId] = useState<string | null>(null);
@@ -38,6 +42,7 @@ export function CollectionFormModal({ students, payments, onClose, onCollect, on
   const [method, setMethod] = useState<PaymentMethod>("nakit");
   const [note, setNote] = useState("");
   const [success, setSuccess] = useState<ReceiptData | null>(null);
+  const [smsNotice, setSmsNotice] = useState<PaymentSmsResult | null>(null);
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -115,8 +120,16 @@ export function CollectionFormModal({ students, payments, onClose, onCollect, on
       remaining: Math.max((finance?.total ?? 0) - paidTotal, 0),
       remainingInstallments,
     };
+    setSmsNotice(null);
     setSuccess(receipt);
-    void saveReceiptToSupabase(receipt, selectedStudent.id);
+    void notifyCollectionAfterReceipt({
+      student: selectedStudent,
+      amount: numericAmount,
+      installmentNo: selectedPayment?.installmentNo ?? null,
+      collectedBy: user?.name,
+      username: user?.email,
+      saveReceipt: () => saveReceiptToSupabase(receipt, selectedStudent.id),
+    }).then(setSmsNotice);
   }
 
   if (success) {
@@ -132,6 +145,7 @@ export function CollectionFormModal({ students, payments, onClose, onCollect, on
               </p>
             </div>
           </div>
+          <SmsStatus result={smsNotice} />
           <ReceiptActions data={success} />
           <div className="flex justify-end">
             <button type="button" className="btn-secondary" onClick={onClose}>

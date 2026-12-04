@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Link, Navigate, useNavigate, useParams } from "react-router-dom";
 import { ArrowLeft, CalendarClock, FileText, ListChecks, Pencil, PlusCircle, ScrollText, Trash2, Wallet } from "lucide-react";
+import { useAuth } from "@/context/AuthContext";
 import { useAppData } from "@/context/AppDataContext";
 import { formatDate, formatMoney } from "@/lib/format";
 import { paymentMethodLabel } from "@/lib/constants";
@@ -15,7 +16,9 @@ import type { Payment, PaymentMethod, StudentDraft } from "@/types";
 import { ModalShell } from "@/components/modals/ModalShell";
 import { ReceiptActions } from "@/components/receipt/ReceiptActions";
 import { StatementModal } from "@/components/modals/StatementModal";
+import { SmsStatus } from "@/components/SmsStatus";
 import { buildReceiptData, countRemainingInstallments, type ReceiptData } from "@/lib/receipt";
+import { notifyCollectionAfterReceipt, type PaymentSmsResult } from "@/lib/sms";
 import { saveReceiptToSupabase } from "@/lib/supabaseRepo";
 
 function paymentLabel(p: Payment) {
@@ -28,6 +31,7 @@ function paymentLabel(p: Payment) {
 export function StudentDetailPage() {
   const { studentId } = useParams<{ studentId: string }>();
   const navigate = useNavigate();
+  const { user } = useAuth();
   const {
     data,
     loading,
@@ -45,6 +49,7 @@ export function StudentDetailPage() {
   const [planOpen, setPlanOpen] = useState(false);
   const [paymentOpen, setPaymentOpen] = useState(false);
   const [receipt, setReceipt] = useState<ReceiptData | null>(null);
+  const [smsNotice, setSmsNotice] = useState<PaymentSmsResult | null>(null);
   const [statementOpen, setStatementOpen] = useState(false);
   const [collecting, setCollecting] = useState<Payment | null>(null);
   const [editingCollection, setEditingCollection] = useState<Payment | null>(null);
@@ -79,8 +84,16 @@ export function StudentDetailPage() {
         countRemainingInstallments(data.payments, student.id) - (input.amount >= p.amount ? 1 : 0),
       ),
     });
+    setSmsNotice(null);
     setReceipt(next);
-    void saveReceiptToSupabase(next, student.id);
+    void notifyCollectionAfterReceipt({
+      student,
+      amount: input.amount,
+      installmentNo: p.installmentNo,
+      collectedBy: user?.name,
+      username: user?.email,
+      saveReceipt: () => saveReceiptToSupabase(next, student.id),
+    }).then(setSmsNotice);
   }
 
   function handleUpdateCollection(p: Payment, input: { date: string; amount: number; method: PaymentMethod }) {
@@ -447,6 +460,7 @@ export function StudentDetailPage() {
         <ModalShell widthClass="max-w-md">
           <div className="space-y-4">
             <h2 className="text-lg font-bold">Tahsilat makbuzu</h2>
+            <SmsStatus result={smsNotice} />
             <ReceiptActions data={receipt} />
             <div className="flex justify-end">
               <button type="button" className="btn-secondary" onClick={() => setReceipt(null)}>

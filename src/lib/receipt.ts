@@ -32,6 +32,14 @@ export function receiptContactPhone(student: Student) {
   return student.parentPhone.trim() || student.phone.trim();
 }
 
+export function publicMakbuzUrl(id: string) {
+  const origin =
+    typeof window !== "undefined" && window.location?.origin
+      ? window.location.origin
+      : "https://finans.dersplusakademi.com";
+  return `${origin.replace(/\/$/, "")}/makbuz/${encodeURIComponent(id)}`;
+}
+
 export function normalizeWhatsAppPhone(raw: string) {
   let digits = raw.replace(/\D/g, "");
   if (digits.startsWith("0090")) digits = digits.slice(2);

@@ -13,6 +13,7 @@ import { ExpensesPage } from "@/pages/ExpensesPage";
 import { ReportsPage } from "@/pages/ReportsPage";
 import { SettingsPage } from "@/pages/SettingsPage";
 import { TeacherPayrollPage } from "@/pages/TeacherPayrollPage";
+import { PublicMakbuzPage } from "@/pages/PublicMakbuzPage";
 
 export default function App() {
   return (
@@ -21,6 +22,7 @@ export default function App() {
         <BrowserRouter>
           <Routes>
             <Route path="/login" element={<LoginPage />} />
+            <Route path="/makbuz/:token" element={<PublicMakbuzPage />} />
             <Route element={<ProtectedRoute />}>
               <Route element={<AppLayout />}>
                 <Route path="/" element={<DashboardPage />} />
