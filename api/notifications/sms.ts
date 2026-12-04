@@ -1,4 +1,4 @@
-export const config = { runtime: "nodejs" };
+import type { IncomingMessage, ServerResponse } from "node:http";
 
 const ALLOWED_USERS = new Set(["hatice", "ahmet"]);
 
@@ -24,6 +24,14 @@ type NetgsmCreds = {
 type NetgsmSendResult =
   | { ok: true; jobId?: string; raw: string }
   | { ok: false; error: string; raw: string; code?: string };
+
+type SmsPayload = { phones?: string[]; message?: string; adminMessage?: string };
+
+function headerValue(headers: IncomingMessage["headers"], name: string) {
+  const value = headers[name] ?? headers[name.toLowerCase()];
+  if (Array.isArray(value)) return value[0] || "";
+  return String(value || "");
+}
 
 function getNetgsmCreds(): NetgsmCreds | null {
   const usercode = process.env.NETGSM_USERCODE?.trim() || process.env.NETGSM_USERNAME?.trim();
@@ -130,10 +138,8 @@ async function sendNetgsmSms(phones: string[], message: string, creds: NetgsmCre
   return netgsmSendGet(phones, message, creds);
 }
 
-function isAllowedRequest(request: Request) {
+function isAllowedOrigin(origin: string, referer: string) {
   if (process.env.VERCEL !== "1") return true;
-  const origin = request.headers.get("origin") || "";
-  const referer = request.headers.get("referer") || "";
   const allowed = [
     "https://finans.dersplusakademi.com",
     "http://localhost:5173",
@@ -143,52 +149,37 @@ function isAllowedRequest(request: Request) {
   return /^https:\/\/ders-plus-finans[a-z0-9-]*\.vercel\.app$/i.test(origin);
 }
 
-function json(body: unknown, status = 200) {
-  return new Response(JSON.stringify(body), {
-    status,
-    headers: { "Content-Type": "application/json; charset=utf-8" },
-  });
-}
-
-export default async function handler(request: Request) {
-  if (request.method === "POST") return POST(request);
-  return json({ error: "Method not allowed" }, 405);
-}
-
-export async function POST(request: Request) {
-  if (!isAllowedRequest(request)) {
-    return json({ error: "İstek kaynağı kabul edilmedi." }, 403);
+export async function handleSmsPost(input: {
+  origin: string;
+  referer: string;
+  user: string;
+  payload: unknown;
+}): Promise<{ status: number; json: unknown }> {
+  if (!isAllowedOrigin(input.origin, input.referer)) {
+    return { status: 403, json: { error: "İstek kaynağı kabul edilmedi." } };
   }
 
-  const user = String(request.headers.get("x-dersplus-user") || "")
-    .trim()
-    .toLocaleLowerCase("tr");
+  const user = input.user.trim().toLocaleLowerCase("tr");
   if (!ALLOWED_USERS.has(user)) {
-    return json({ error: "SMS göndermek için giriş yapın." }, 401);
+    return { status: 401, json: { error: "SMS göndermek için giriş yapın." } };
   }
 
   const creds = getNetgsmCreds();
   if (!creds) {
-    return json(
-      {
+    return {
+      status: 503,
+      json: {
         error:
           "Netgsm yapılandırılmamış. Vercel’de NETGSM_USERCODE, NETGSM_PASSWORD, NETGSM_MSGHEADER ekleyin.",
       },
-      503,
-    );
+    };
   }
 
-  let payload: { phones?: string[]; message?: string; adminMessage?: string };
-  try {
-    payload = (await request.json()) as { phones?: string[]; message?: string; adminMessage?: string };
-  } catch {
-    return json({ error: "Geçersiz istek." }, 400);
-  }
-
+  const payload = (input.payload ?? {}) as SmsPayload;
   const message = String(payload.message ?? "").trim();
-  if (!message) return json({ error: "Mesaj zorunlu." }, 400);
+  if (!message) return { status: 400, json: { error: "Mesaj zorunlu." } };
   if ([...message].length > 1000) {
-    return json({ error: "Mesaj çok uzun (en fazla ~1000 karakter)." }, 400);
+    return { status: 400, json: { error: "Mesaj çok uzun (en fazla ~1000 karakter)." } };
   }
 
   const phones = [
@@ -203,20 +194,70 @@ export async function POST(request: Request) {
   const adminPhones = adminMessage ? adminSmsPhonesFromEnv() : [];
 
   if (phones.length === 0 && adminPhones.length === 0) {
-    return json({ error: "Geçerli telefon yok." }, 400);
+    return { status: 400, json: { error: "Geçerli telefon yok." } };
   }
 
   if (phones.length > 0) {
     const result = await sendNetgsmSms(phones, message, creds);
-    if (!result.ok) return json({ error: result.error, sent: 0 }, 502);
+    if (!result.ok) return { status: 502, json: { error: result.error, sent: 0 } };
   }
 
   if (adminPhones.length > 0 && adminMessage) {
     await sendNetgsmSms(adminPhones, adminMessage, creds);
   }
 
-  return json({
-    ok: true,
-    sent: phones.length,
+  return { status: 200, json: { ok: true, sent: phones.length } };
+}
+
+function readJsonBody(req: IncomingMessage & { body?: unknown }) {
+  return new Promise<unknown>((resolve, reject) => {
+    if (req.body !== undefined) {
+      resolve(req.body);
+      return;
+    }
+    const chunks: Buffer[] = [];
+    req.on("data", (chunk) => chunks.push(Buffer.from(chunk)));
+    req.on("end", () => {
+      const raw = Buffer.concat(chunks).toString("utf8");
+      if (!raw.trim()) {
+        resolve({});
+        return;
+      }
+      try {
+        resolve(JSON.parse(raw));
+      } catch (error) {
+        reject(error);
+      }
+    });
+    req.on("error", reject);
   });
+}
+
+function sendJson(res: ServerResponse, status: number, json: unknown) {
+  res.statusCode = status;
+  res.setHeader("Content-Type", "application/json; charset=utf-8");
+  res.end(JSON.stringify(json));
+}
+
+export default async function handler(req: IncomingMessage & { body?: unknown }, res: ServerResponse) {
+  if (req.method !== "POST") {
+    sendJson(res, 405, { error: "Method not allowed" });
+    return;
+  }
+
+  let payload: unknown;
+  try {
+    payload = await readJsonBody(req);
+  } catch {
+    sendJson(res, 400, { error: "Geçersiz istek." });
+    return;
+  }
+
+  const result = await handleSmsPost({
+    origin: headerValue(req.headers, "origin"),
+    referer: headerValue(req.headers, "referer"),
+    user: headerValue(req.headers, "x-dersplus-user"),
+    payload,
+  });
+  sendJson(res, result.status, result.json);
 }

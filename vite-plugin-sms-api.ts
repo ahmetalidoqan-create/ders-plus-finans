@@ -1,6 +1,6 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
 import type { Plugin, PreviewServer, ViteDevServer } from "vite";
-import { POST } from "./api/notifications/sms.ts";
+import { handleSmsPost } from "./api/notifications/sms.ts";
 
 function readBody(req: IncomingMessage) {
   return new Promise<string>((resolve, reject) => {
@@ -9,6 +9,12 @@ function readBody(req: IncomingMessage) {
     req.on("end", () => resolve(Buffer.concat(chunks).toString("utf8")));
     req.on("error", reject);
   });
+}
+
+function headerValue(headers: IncomingMessage["headers"], name: string) {
+  const value = headers[name] ?? headers[name.toLowerCase()];
+  if (Array.isArray(value)) return value[0] || "";
+  return String(value || "");
 }
 
 function attachSmsApi(server: ViteDevServer | PreviewServer) {
@@ -23,22 +29,17 @@ function attachSmsApi(server: ViteDevServer | PreviewServer) {
 
 async function handle(req: IncomingMessage, res: ServerResponse) {
   try {
-    const body = await readBody(req);
-    const headers = new Headers();
-    for (const [key, value] of Object.entries(req.headers)) {
-      if (!value) continue;
-      headers.set(key, Array.isArray(value) ? value.join(", ") : value);
-    }
-    const request = new Request("http://localhost/api/notifications/sms", {
-      method: "POST",
-      headers,
-      body,
+    const raw = await readBody(req);
+    const payload = raw.trim() ? JSON.parse(raw) : {};
+    const result = await handleSmsPost({
+      origin: headerValue(req.headers, "origin"),
+      referer: headerValue(req.headers, "referer"),
+      user: headerValue(req.headers, "x-dersplus-user"),
+      payload,
     });
-    const response = await POST(request);
-    const text = await response.text();
-    res.statusCode = response.status;
-    res.setHeader("Content-Type", response.headers.get("Content-Type") || "application/json; charset=utf-8");
-    res.end(text);
+    res.statusCode = result.status;
+    res.setHeader("Content-Type", "application/json; charset=utf-8");
+    res.end(JSON.stringify(result.json));
   } catch {
     res.statusCode = 500;
     res.setHeader("Content-Type", "application/json; charset=utf-8");
