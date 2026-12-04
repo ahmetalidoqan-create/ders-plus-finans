@@ -1,9 +1,5 @@
-import { createRequire } from "node:module";
 import { createHash as sha256 } from "node:crypto";
 import type { IncomingMessage, ServerResponse } from "node:http";
-
-const require = createRequire(import.meta.url);
-const webpush = require("web-push") as typeof import("web-push");
 
 const ALLOWED_USERS = new Set(["hatice", "ahmet"]);
 const TARGET_USER = "ahmet";
@@ -121,8 +117,8 @@ async function saveSubscription(username: string, sub: WebPushSub) {
       auth: sub.keys.auth,
     }),
   });
-  if (table.ok || table.status === 201 || table.status === 409) return;
-  await supabaseRequest("receipts?on_conflict=id", {
+  if (table.ok || table.status === 201 || table.status === 409) return true;
+  const receipts = await supabaseRequest("receipts?on_conflict=id", {
     method: "POST",
     headers: { Prefer: "resolution=merge-duplicates,return=minimal" },
     body: JSON.stringify({
@@ -143,6 +139,7 @@ async function saveSubscription(username: string, sub: WebPushSub) {
       remaining_installments: 0,
     }),
   });
+  return receipts.ok || receipts.status === 201 || receipts.status === 409;
 }
 
 async function loadTargetSubscriptions(): Promise<WebPushSub[]> {
@@ -165,11 +162,13 @@ async function dropDeadSubscription(endpoint: string) {
   await supabaseRequest(`receipts?id=eq.${encodeURIComponent(id)}`, { method: "DELETE" });
 }
 
-function configureWebPush() {
+async function loadWebPush() {
   const privateKey = vapidPrivateKey();
-  if (!privateKey) return false;
+  if (!privateKey) return null;
+  const mod = await import("web-push");
+  const webpush = (mod.default ?? mod) as typeof import("web-push");
   webpush.setVapidDetails("mailto:info@dersplus.com", vapidPublicKey(), privateKey);
-  return true;
+  return webpush;
 }
 
 export function handlePushGet(): { status: number; json: unknown } {
@@ -204,7 +203,8 @@ export async function handlePushPost(input: {
     if (!endpoint || !p256dh || !auth) {
       return { status: 400, json: { error: "Abonelik eksik." } };
     }
-    await saveSubscription(user, { endpoint, keys: { p256dh, auth } });
+    const saved = await saveSubscription(user, { endpoint, keys: { p256dh, auth } });
+    if (!saved) return { status: 502, json: { error: "Bildirim aboneliği kaydedilemedi." } };
     return { status: 200, json: { ok: true } };
   }
 
@@ -213,7 +213,8 @@ export async function handlePushPost(input: {
   if (!title || !body) {
     return { status: 400, json: { error: "Başlık ve mesaj zorunlu." } };
   }
-  if (!configureWebPush()) {
+  const webpush = await loadWebPush();
+  if (!webpush) {
     return { status: 503, json: { error: "Bildirim anahtarı yapılandırılmamış." } };
   }
 

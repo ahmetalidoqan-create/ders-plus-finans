@@ -81,8 +81,11 @@ export async function enableFinancePush(username: string): Promise<{ ok: boolean
     return { ok: false, error: "Bildirim izni verilmedi." };
   }
   const keyRes = await fetch("/api/notifications/push");
-  const keyData = (await keyRes.json()) as { publicKey?: string };
-  if (!keyData.publicKey) return { ok: false, error: "Bildirim anahtarı alınamadı." };
+  const keyData = (await keyRes.json().catch(() => ({}))) as { publicKey?: string };
+  const publicKey =
+    keyData.publicKey ||
+    "BM3Z0TQT5CStAJGGrBxqnQ5SJoZdRs0e8H4H1ZIX1Nu9QjJhEdjxEcj7gnVSiaV6DHE7IVaaRrGFzMp5j4uTWSw";
+  if (!publicKey) return { ok: false, error: "Bildirim anahtarı alınamadı." };
 
   const registration = await navigator.serviceWorker.register("/sw.js");
   await navigator.serviceWorker.ready;
@@ -91,7 +94,7 @@ export async function enableFinancePush(username: string): Promise<{ ok: boolean
     existing ??
     (await registration.pushManager.subscribe({
       userVisibleOnly: true,
-      applicationServerKey: urlBase64ToUint8Array(keyData.publicKey),
+      applicationServerKey: urlBase64ToUint8Array(publicKey),
     }));
   const res = await fetch("/api/notifications/push", {
     method: "POST",

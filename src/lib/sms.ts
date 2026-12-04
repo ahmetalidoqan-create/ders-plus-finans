@@ -81,7 +81,7 @@ export async function notifyCollectionSms(input: {
     message: parentPaymentSmsCopy(input.student.fullName, input.makbuzUrl),
     username: input.username,
   }).catch(() => ({ ok: false as const, error: "SMS gönderilemedi." }));
-  void sendAdminCollectionPush({
+  await sendAdminCollectionPush({
     studentName: input.student.fullName,
     studentId: input.student.id,
     amount: input.amount,
