@@ -16,7 +16,7 @@ import type { Payment, PaymentMethod, StudentDraft } from "@/types";
 import { ModalShell } from "@/components/modals/ModalShell";
 import { ReceiptActions } from "@/components/receipt/ReceiptActions";
 import { StatementModal } from "@/components/modals/StatementModal";
-import { SmsStatus } from "@/components/SmsStatus";
+import { CollectionSavedNotice } from "@/components/CollectionSavedNotice";
 import { buildReceiptData, countRemainingInstallments, type ReceiptData } from "@/lib/receipt";
 import { notifyCollectionAfterReceipt, type PaymentSmsResult } from "@/lib/sms";
 import { saveReceiptToSupabase } from "@/lib/supabaseRepo";
@@ -49,6 +49,7 @@ export function StudentDetailPage() {
   const [planOpen, setPlanOpen] = useState(false);
   const [paymentOpen, setPaymentOpen] = useState(false);
   const [receipt, setReceipt] = useState<ReceiptData | null>(null);
+  const [collectSaved, setCollectSaved] = useState(false);
   const [smsNotice, setSmsNotice] = useState<PaymentSmsResult | null>(null);
   const [statementOpen, setStatementOpen] = useState(false);
   const [collecting, setCollecting] = useState<Payment | null>(null);
@@ -86,7 +87,7 @@ export function StudentDetailPage() {
       includePaidThis: true,
     });
     setSmsNotice(null);
-    setReceipt(next);
+    setCollectSaved(true);
     void notifyCollectionAfterReceipt({
       student,
       amount: input.amount,
@@ -457,11 +458,21 @@ export function StudentDetailPage() {
           onSubmit={(input) => handleCollect(collecting, input)}
         />
       ) : null}
+      {collectSaved ? (
+        <ModalShell widthClass="max-w-sm">
+          <CollectionSavedNotice
+            result={smsNotice}
+            onClose={() => {
+              setCollectSaved(false);
+              setSmsNotice(null);
+            }}
+          />
+        </ModalShell>
+      ) : null}
       {receipt ? (
         <ModalShell widthClass="max-w-md">
           <div className="space-y-4">
             <h2 className="text-lg font-bold">Tahsilat makbuzu</h2>
-            <SmsStatus result={smsNotice} />
             <ReceiptActions data={receipt} />
             <div className="flex justify-end">
               <button type="button" className="btn-secondary" onClick={() => setReceipt(null)}>

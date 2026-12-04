@@ -24,7 +24,7 @@ export function ReceiptSheet({ data }: Props) {
         <p className="mt-1 text-sm text-slate-500">{data.classroom}</p>
       </div>
 
-      <div className="space-y-5 px-7 py-6">
+      <div className="space-y-5 px-7 pb-7 pt-6">
         <div className="grid grid-cols-2 gap-3 text-sm">
           <div className="rounded-2xl bg-slate-50 px-3.5 py-3">
             <p className="text-[11px] font-medium uppercase tracking-wide text-slate-400">Ödenen taksit</p>
@@ -55,10 +55,6 @@ export function ReceiptSheet({ data }: Props) {
               .join(" · ")}
           </p>
         )}
-      </div>
-
-      <div className="bg-white px-7 pb-7 pt-1 text-center">
-        <img src="/receipt/kase-white.png" alt="Ders Plus kaşesi" className="mx-auto h-28 w-auto object-contain" />
       </div>
     </div>
   );

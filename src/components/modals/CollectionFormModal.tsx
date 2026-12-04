@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, type FormEvent } from "react";
-import { CheckCircle2, ChevronLeft, Search } from "lucide-react";
+import { ChevronLeft, Search } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
 import type { CollectionInput } from "@/lib/finance";
 import { getStudentFinance, getStudentPayments, isStudentFrozen } from "@/lib/finance";
@@ -10,8 +10,7 @@ import { ModalShell } from "@/components/modals/ModalShell";
 import { FormField } from "@/components/modals/FormField";
 import { Avatar } from "@/components/Avatar";
 import { PaymentStatusBadge } from "@/components/PaymentStatusBadge";
-import { ReceiptActions } from "@/components/receipt/ReceiptActions";
-import { SmsStatus } from "@/components/SmsStatus";
+import { CollectionSavedNotice } from "@/components/CollectionSavedNotice";
 import type { ReceiptData } from "@/lib/receipt";
 import { notifyCollectionAfterReceipt, type PaymentSmsResult } from "@/lib/sms";
 import { saveReceiptToSupabase } from "@/lib/supabaseRepo";
@@ -134,25 +133,8 @@ export function CollectionFormModal({ students, payments, onClose, onCollect, on
 
   if (success) {
     return (
-      <ModalShell widthClass="max-w-md">
-        <div className="space-y-4">
-          <div className="flex items-start gap-3">
-            <CheckCircle2 size={28} className="mt-0.5 shrink-0 text-emerald-500" />
-            <div>
-              <h2 className="text-lg font-bold text-slate-900">Tahsilat başarıyla kaydedildi</h2>
-              <p className="text-sm text-slate-500">
-                {success.studentName} · {formatMoney(success.paidThis)}
-              </p>
-            </div>
-          </div>
-          <SmsStatus result={smsNotice} />
-          <ReceiptActions data={success} />
-          <div className="flex justify-end">
-            <button type="button" className="btn-secondary" onClick={onClose}>
-              Kapat
-            </button>
-          </div>
-        </div>
+      <ModalShell widthClass="max-w-sm">
+        <CollectionSavedNotice result={smsNotice} onClose={onClose} />
       </ModalShell>
     );
   }
