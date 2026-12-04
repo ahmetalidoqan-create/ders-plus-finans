@@ -238,29 +238,29 @@ export function StudentDetailPage() {
                   : "Henüz taksit planı oluşturulmadı."}
             </p>
           </div>
-          {collector ? null : (
-            <div className="flex flex-wrap gap-2">
-              {hasCollections ? (
-                <button
-                  type="button"
-                  className="btn-secondary text-red-600 hover:bg-red-50 hover:text-red-700"
-                  onClick={handleDeleteAllCollections}
-                >
-                  <Trash2 size={16} /> Tüm tahsilatları sil
-                </button>
-              ) : null}
-              {frozen ? null : (
-                <>
+          <div className="flex flex-wrap gap-2">
+            {collector || !hasCollections ? null : (
+              <button
+                type="button"
+                className="btn-secondary text-red-600 hover:bg-red-50 hover:text-red-700"
+                onClick={handleDeleteAllCollections}
+              >
+                <Trash2 size={16} /> Tüm tahsilatları sil
+              </button>
+            )}
+            {frozen ? null : (
+              <>
+                {collector ? null : (
                   <button type="button" className="btn-secondary" onClick={() => setPaymentOpen(true)}>
                     <PlusCircle size={16} /> Ödeme ekle
                   </button>
-                  <button type="button" className="btn-primary" onClick={() => setPlanOpen(true)}>
-                    Taksit planı oluştur
-                  </button>
-                </>
-              )}
-            </div>
-          )}
+                )}
+                <button type="button" className="btn-primary" onClick={() => setPlanOpen(true)}>
+                  Taksit planı oluştur
+                </button>
+              </>
+            )}
+          </div>
         </div>
 
         {rows.length > 0 ? (

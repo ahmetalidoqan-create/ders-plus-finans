@@ -84,11 +84,9 @@ export function StudentsPage() {
             onChange={(e) => setQuery(e.target.value)}
           />
         </div>
-        {collector ? null : (
-          <button type="button" className="btn-primary shrink-0" onClick={() => setAddOpen(true)}>
-            <Plus size={16} /> Öğrenci ekle
-          </button>
-        )}
+        <button type="button" className="btn-primary shrink-0" onClick={() => setAddOpen(true)}>
+          <Plus size={16} /> Öğrenci ekle
+        </button>
       </div>
 
       <div className="flex flex-wrap items-center gap-2">
